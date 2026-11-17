@@ -612,7 +612,7 @@ pub fn code_action(cx: &mut Context) {
         return;
     };
     let doc = doc!(cx.editor, &doc);
-    let doc_id = doc.id();
+    let (doc_id, version) = (doc.id(), doc.version());
 
     let selection_range = doc.selection(view).primary();
 
@@ -635,7 +635,7 @@ pub fn code_action(cx: &mut Context) {
 
                 Ok(actions
                     .into_iter()
-                    .map(|lsp_item| CodeActionItem::lsp(ls_id, lsp_item))
+                    .map(|lsp_item| CodeActionItem::lsp(ls_id, lsp_item, doc_id, version))
                     .collect())
             })
             .collect();
