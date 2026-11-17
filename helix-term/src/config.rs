@@ -56,6 +56,11 @@ impl<'de> Deserialize<'de> for RawKeys {
             None => PickerKeys::default(),
         };
         let modes = HashMap::<Mode, KeyTrie>::deserialize(value).map_err(D::Error::custom)?;
+        if let Some((mode, _)) = modes.iter().find(|(_, keys)| keys.node().is_none()) {
+            return Err(D::Error::custom(format!(
+                "`keys.{mode}` must be a table of key bindings"
+            )));
+        }
         Ok(Self { modes, picker })
     }
 }
@@ -389,6 +394,15 @@ mod tests {
         // From the Default trait
         let default_keys = Config::default().keys;
         assert_eq!(default_keys, keymap::default());
+    }
+
+    #[test]
+    fn scalar_mode_keymap_is_config_error() {
+        let toml = "[keys]\nnormal = \"no_op\"\n".to_string();
+        assert!(matches!(
+            Config::load(Ok(&toml), Err(ConfigLoadError::default())),
+            Err(ConfigLoadError::BadConfig(_))
+        ));
     }
 
     fn key(name: &str) -> KeyEvent {
