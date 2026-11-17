@@ -59,6 +59,8 @@ thiserror.workspace = true
 # opening URLs
 open = "5.3.5"
 
+same-file = "1.0.1"
+
 # config
 toml.workspace = true
 
@@ -87,4 +89,3 @@ slotmap.workspace = true
 smallvec = "1.15"
 indoc = "2.0.6"
 tempfile.workspace = true
-same-file = "1.0.1"
