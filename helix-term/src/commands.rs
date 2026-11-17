@@ -1838,17 +1838,15 @@ fn replace(cx: &mut Context) {
         let (view, doc) = current!(cx.editor);
         let ch: Option<&str> = match event {
             KeyEvent {
-                code: KeyCode::Char(ch),
-                ..
-            } => Some(ch.encode_utf8(&mut buf[..])),
-            KeyEvent {
                 code: KeyCode::Enter,
                 ..
             } => Some(doc.line_ending.as_str()),
             KeyEvent {
                 code: KeyCode::Tab, ..
             } => Some("\t"),
-            _ => None,
+            _ => event
+                .unmodified_char()
+                .map(|ch| &*ch.encode_utf8(&mut buf[..])),
         };
 
         let selection = doc.selection(view.id);
@@ -5990,7 +5988,7 @@ fn select_register(cx: &mut Context) {
     ));
     cx.on_next_key(move |cx, event| {
         cx.editor.autoinfo = None;
-        if let Some(ch) = event.char() {
+        if let Some(ch) = event.unmodified_char() {
             cx.editor.selected_register = Some(ch);
         }
     })
@@ -6006,7 +6004,7 @@ fn insert_register(cx: &mut Context) {
     ));
     cx.on_next_key(move |cx, event| {
         cx.editor.autoinfo = None;
-        if let Some(ch) = event.char() {
+        if let Some(ch) = event.unmodified_char() {
             cx.register = Some(ch);
             paste(
                 cx.editor,
@@ -6027,7 +6025,7 @@ fn copy_between_registers(cx: &mut Context) {
     cx.on_next_key(move |cx, event| {
         cx.editor.autoinfo = None;
 
-        let Some(source) = event.char() else {
+        let Some(source) = event.unmodified_char() else {
             return;
         };
 
@@ -6044,7 +6042,7 @@ fn copy_between_registers(cx: &mut Context) {
         cx.on_next_key(move |cx, event| {
             cx.editor.autoinfo = None;
 
-            let Some(dest) = event.char() else {
+            let Some(dest) = event.unmodified_char() else {
                 return;
             };
 
@@ -6864,7 +6862,7 @@ fn goto_next_tabstop_impl(cx: &mut Context, direction: Direction) {
     }
     if cx.editor.mode() == Mode::Insert {
         cx.on_next_key_fallback(|cx, key| {
-            if let Some(c) = key.char() {
+            if let Some(c) = key.unmodified_char() {
                 let (view, doc) = current!(cx.editor);
                 if let Some(snippet) = &doc.active_snippet {
                     doc.apply(&snippet.delete_placeholder(doc.text()), view.id);
