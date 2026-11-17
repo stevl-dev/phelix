@@ -313,7 +313,7 @@ fn request_from_source(
             doc,
             view,
             context,
-            -(priority as i8),
+            priority as i8,
             savepoint.clone(),
         ));
     }
