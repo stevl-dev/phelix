@@ -1664,6 +1664,7 @@ dependencies = [
  "imara-diff",
  "indexmap",
  "indoc",
+ "jiff",
  "log",
  "parking_lot",
  "serde",

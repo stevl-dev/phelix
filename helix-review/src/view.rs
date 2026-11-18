@@ -1326,6 +1326,7 @@ mod tests {
             author: "Ada".into(),
             email: "ada@example.com".into(),
             date: "2000-01-01 00:00:00 +0000".into(),
+            time: Some(946_684_800),
             message: message.into(),
         }))
     }

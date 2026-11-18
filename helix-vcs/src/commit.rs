@@ -15,6 +15,8 @@ pub struct Commit {
     pub email: String,
     /// The author's date, as `2000-01-01 00:00:00 +0000`.
     pub date: String,
+    /// The author's date, in seconds since the Unix epoch.
+    pub time: Option<i64>,
     /// The whole message, without the line endings after it.
     pub message: String,
 }

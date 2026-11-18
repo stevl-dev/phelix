@@ -319,6 +319,7 @@ fn a_commit_has_both_sides_of_each_file_it_changed_in_path_order() {
         ("author", "author@example.com")
     );
     assert_eq!(commit.date, "2000-01-01 00:00:00 +0000");
+    assert_eq!(commit.time, Some(946_684_800));
     assert_eq!(commit.message, "Change four files.\n\nAnd say why.");
 }
 

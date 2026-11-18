@@ -167,8 +167,8 @@ fn describe(commit: &gix::Commit, hex_len: Option<usize>) -> Result<Commit> {
         None => id.shorten_or_id().to_string(),
     };
     let author = commit.author()?;
-    let date = author
-        .time()
+    let time = author.time().ok();
+    let date = time
         .map(|time| time.format_or_unix(gix::date::time::format::ISO8601))
         .unwrap_or_default();
     Ok(Commit {
@@ -178,6 +178,7 @@ fn describe(commit: &gix::Commit, hex_len: Option<usize>) -> Result<Commit> {
         author: author.name.to_str_lossy().trim().to_string(),
         email: author.email.to_str_lossy().trim().to_string(),
         date,
+        time: time.map(|time| time.seconds),
         message: commit
             .message_raw_sloppy()
             .to_str_lossy()
