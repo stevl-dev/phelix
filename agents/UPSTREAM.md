@@ -3,7 +3,7 @@
 The fork stopped rebasing at upstream `ba40e547`.
 Upstream's later work comes over by cherry-pick, a commit at a time, and only when the human asks.
 
-Reviewed through: `872b24025`, on 2026-11-18.
+Reviewed through: `1a3fdfda6`, on 2026-11-25.
 
 ## Steps
 
