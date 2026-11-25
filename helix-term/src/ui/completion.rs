@@ -218,7 +218,7 @@ impl Completion {
                     doc.append_changes_to_history(view);
 
                     // item always present here
-                    let (transaction, additional_edits, snippet) = match item.clone() {
+                    let (transaction, additional_edits, snippet, command) = match item.clone() {
                         CompletionItem::Lsp(mut item) => {
                             let language_server = language_server!(item);
 
@@ -233,6 +233,17 @@ impl Completion {
                             };
 
                             let encoding = language_server.offset_encoding();
+                            // WHY: servers also attach commands only VS Code
+                            // runs, like `editor.action.triggerSuggest`. One
+                            // that can't execute commands would make every
+                            // accept an error. Completion retriggers below
+                            // anyway. Don't require the command to be listed:
+                            // typescript-language-server runs its import
+                            // command without listing it.
+                            let runs_commands = language_server
+                                .capabilities()
+                                .execute_command_provider
+                                .is_some();
                             // INVARIANT: copied out of the document, so the
                             // kind can take the editor.
                             if let Some(kind) = doc.kind {
@@ -249,15 +260,21 @@ impl Completion {
                                 replace_mode,
                             );
                             let add_edits = item.item.additional_text_edits;
+                            let command = item
+                                .item
+                                .command
+                                .filter(|_| runs_commands)
+                                .map(|command| (command, item.provider));
 
                             (
                                 transaction,
                                 add_edits.map(|edits| (edits, encoding)),
                                 snippet,
+                                command,
                             )
                         }
                         CompletionItem::Other(core::CompletionItem { transaction, .. }) => {
-                            (transaction, None, None)
+                            (transaction, None, None, None)
                         }
                     };
 
@@ -287,6 +304,9 @@ impl Completion {
                             );
                             doc.apply(&transaction, view.id);
                         }
+                    }
+                    if let Some((command, server_id)) = command {
+                        editor.execute_lsp_command(command, server_id);
                     }
                     // we could have just inserted a trigger char (like a `crate::` completion for rust
                     // so we want to retrigger immediately when accepting a completion.

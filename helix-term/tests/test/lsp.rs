@@ -304,3 +304,84 @@ async fn completion_resolves_on_accept_when_the_server_asks_for_its_workspace_fo
     }))
     .await
 }
+
+/// Completes `o` in `file` to `one`, from a server scripted by `script`,
+/// and checks the text after the accept.
+async fn accept_completion(
+    file: tempfile::NamedTempFile,
+    script: serde_json::Value,
+    expected: &'static str,
+) -> anyhow::Result<()> {
+    let mut app = helpers::AppBuilder::new()
+        .with_file(file.path(), None)
+        .with_fake_lsp(script)
+        .build()?;
+    helpers::wait_for_language_servers(&mut app).await;
+
+    test_key_sequences(
+        &mut app,
+        vec![
+            (Some("A<C-x>"), None),
+            (
+                Some("<C-n><ret>"),
+                Some(&|app| {
+                    helpers::assert_status_not_error(&app.editor);
+                    assert_eq!(expected, doc!(app.editor).text().to_string());
+                }),
+            ),
+        ],
+        false,
+    )
+    .await
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn accepting_a_completion_skips_its_command_when_the_server_cannot_execute_commands(
+) -> anyhow::Result<()> {
+    let (file, _) = fake_file("o\n")?;
+    let item = json!({
+        "label": "one",
+        "command": { "title": "Suggest", "command": "editor.action.triggerSuggest" },
+    });
+    let script = json!({
+        "capabilities": { "completionProvider": {} },
+        "answers": { "textDocument/completion": { "result": [item] } },
+    });
+    accept_completion(file, script, "one\n").await
+}
+
+// WHY: the server lists no commands, as typescript-language-server leaves
+// out the one its completions carry, and the command still runs.
+#[tokio::test(flavor = "multi_thread")]
+async fn accepting_a_completion_runs_its_command_on_the_server() -> anyhow::Result<()> {
+    let (file, uri) = fake_file("o\n")?;
+    let comment_out = json!({
+        "range": {
+            "start": { "line": 0, "character": 0 },
+            "end": { "line": 0, "character": 0 },
+        },
+        "newText": "// ",
+    });
+    let item = json!({
+        "label": "one",
+        "command": { "title": "", "command": "fake.comment" },
+    });
+    let script = json!({
+        "capabilities": {
+            "completionProvider": {},
+            "executeCommandProvider": { "commands": [] },
+        },
+        "answers": {
+            "textDocument/completion": { "result": [item] },
+            "workspace/executeCommand": {
+                "ask": {
+                    "method": "workspace/applyEdit",
+                    "params": { "edit": { "changes": { (uri.to_string()): [comment_out] } } },
+                    "expect": { "applied": true },
+                },
+                "result": null,
+            },
+        },
+    });
+    accept_completion(file, script, "// one\n").await
+}
