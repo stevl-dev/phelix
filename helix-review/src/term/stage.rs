@@ -238,7 +238,7 @@ fn hunks(from: &Rope, to: &Rope) -> anyhow::Result<Vec<Hunk>> {
 /// The text of a version of the file, and whether it has a byte order mark.
 /// A missing version is empty.
 fn decode(encoding: &'static Encoding, bytes: Option<&[u8]>) -> anyhow::Result<(Rope, bool)> {
-    let (text, _, bom) = from_reader(&mut bytes.unwrap_or_default(), Some(encoding))?;
+    let (text, _, bom, _) = from_reader(&mut bytes.unwrap_or_default(), Some(encoding))?;
     Ok((text, bom))
 }
 

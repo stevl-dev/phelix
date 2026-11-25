@@ -648,7 +648,7 @@ fn decode(
     encoding: Option<&'static encoding::Encoding>,
 ) -> (Rope, &'static encoding::Encoding) {
     match from_reader(&mut &bytes[..], encoding) {
-        Ok((text, encoding, _)) => (text, encoding),
+        Ok((text, encoding, ..)) => (text, encoding),
         Err(_) => (Rope::new(), encoding.unwrap_or(encoding::UTF_8)),
     }
 }
