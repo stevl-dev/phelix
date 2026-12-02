@@ -5,7 +5,7 @@
 use std::path::{Path, PathBuf};
 
 use helix_core::line_ending::get_line_ending;
-use helix_core::{diff::compare_ropes, history::History, Rope, Transaction};
+use helix_core::{diff::compare_ropes, history::History, ChangeSet, Rope, Transaction};
 
 use super::ReviewState;
 use super::{complete, diagnostics, edit_file, files, forward, layout, log, update};
@@ -37,7 +37,12 @@ pub fn sync(editor: &mut Editor, completing: bool) {
     files::keep_views(editor);
 
     let taken = take_edits(editor, doc_id);
-    complete::make_deferred(editor, matches!(taken, Some(Err(_))));
+    let forwarded = match &taken {
+        Some(Ok(forwarded)) => Some(forwarded.as_slice()),
+        Some(Err(_)) => None,
+        None => Some(&[][..]),
+    };
+    complete::make_deferred(editor, forwarded);
     let mut moved = taken.is_some();
     // WHY: accepting a completion restores a savepoint, which reverts every
     // edit since, a relayout too. A removed row it brought back would read as
@@ -169,9 +174,17 @@ pub(super) fn view_of(editor: &Editor, doc: DocumentId) -> Option<ViewId> {
         .map(|view| view.id)
 }
 
+/// A file's buffer an edit was forwarded to.
+pub(super) struct Forwarded {
+    pub(super) doc: DocumentId,
+    /// The buffer's text before the edit.
+    pub(super) before: Rope,
+    pub(super) changes: ChangeSet,
+}
+
 /// Forwards the stream's edits since the last sync to the files' buffers, or
 /// puts them back and says why. `None` when there were none.
-fn take_edits(editor: &mut Editor, doc_id: DocumentId) -> Option<Result<(), String>> {
+fn take_edits(editor: &mut Editor, doc_id: DocumentId) -> Option<Result<Vec<Forwarded>, String>> {
     let stream = editor.features.review().stream.as_ref()?;
     if editor.documents.get(&doc_id)?.version() == stream.version {
         return None;
@@ -238,10 +251,16 @@ fn take_edits(editor: &mut Editor, doc_id: DocumentId) -> Option<Result<(), Stri
         Err(message) => return refuse(editor, &message),
     };
 
+    let mut forwarded = Vec::with_capacity(docs.len());
     for (edit, &doc) in edits.iter().zip(&docs) {
-        let text = editor.documents[&doc].text();
-        let transaction = Transaction::change(text, edit.changes.iter().cloned());
+        let before = editor.documents[&doc].text().clone();
+        let transaction = Transaction::change(&before, edit.changes.iter().cloned());
         edit_file(editor, doc, view, &transaction);
+        forwarded.push(Forwarded {
+            doc,
+            before,
+            changes: transaction.changes().clone(),
+        });
     }
     let doc = editor.documents.get_mut(&doc_id).expect("checked above");
     settle(doc, &mut editor.tree, view);
@@ -282,7 +301,7 @@ fn take_edits(editor: &mut Editor, doc_id: DocumentId) -> Option<Result<(), Stri
     stream.relayout = true;
     // INVARIANT: the forwarded edit made each file what its rows show.
     debug_assert!(rows_match_sources(stream));
-    Some(Ok(()))
+    Some(Ok(forwarded))
 }
 
 /// A file an edit goes to, and what its rows came from.

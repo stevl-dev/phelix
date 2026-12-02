@@ -912,7 +912,12 @@ fn accept(app: &mut Application, more: Vec<lsp::TextEdit>) {
             place(8, 0, 4),
             "ninety".into(),
         ))),
-        additional_text_edits: Some(vec![lsp::TextEdit::new(place(0, 0, 0), "0\n".into())]),
+        // WHY: the second lands after the item, on its line, in the text
+        // before it.
+        additional_text_edits: Some(vec![
+            lsp::TextEdit::new(place(0, 0, 0), "0\n".into()),
+            lsp::TextEdit::new(place(8, 4, 4), "!".into()),
+        ]),
         ..Default::default()
     };
     let (view, doc) = (view!(app.editor).id, stream(app).doc);
@@ -945,7 +950,7 @@ async fn a_completions_other_edits_reach_its_file_after_it_as_one_step() -> anyh
                 Some(&|app| {
                     assert_eq!(
                         buffer_text(app, &file).as_deref(),
-                        Some("0\n1\n2\n3\n4\n5\n6\n7\n8\nninety\n10\n"),
+                        Some("0\n1\n2\n3\n4\n5\n6\n7\n8\nninety!\n10\n"),
                         "{}",
                         status(app)
                     );

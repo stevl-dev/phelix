@@ -83,6 +83,7 @@ pub mod util {
     use helix_core::snippets::{RenderedSnippet, Snippet, SnippetRenderCtx};
     use helix_core::{chars, RopeSlice};
     use helix_core::{diagnostic::NumberOrString, Range, Rope, Selection, Tendril, Transaction};
+    use helix_core::{Assoc, ChangeSet};
 
     /// Converts a diagnostic in the document to [`lsp::Diagnostic`].
     ///
@@ -475,6 +476,30 @@ pub mod util {
         }
 
         Transaction::change(doc, changes.into_iter())
+    }
+
+    /// A completion item's `additionalTextEdits`, as a transaction on the text
+    /// after `completion`. The spec places them in `doc`, the text before it.
+    pub fn generate_transaction_from_additional_edits(
+        doc: &Rope,
+        edits: Vec<lsp::TextEdit>,
+        offset_encoding: OffsetEncoding,
+        completion: &ChangeSet,
+    ) -> Transaction {
+        let edits = generate_transaction_from_edits(doc, edits, offset_encoding);
+        let changes = edits.changes_iter().map(|(from, to, text)| {
+            if from == to {
+                let pos = completion.map_pos(from, Assoc::Before);
+                (pos, pos, text)
+            } else {
+                let from = completion.map_pos(from, Assoc::After);
+                let to = completion.map_pos(to, Assoc::Before).max(from);
+                (from, to, text)
+            }
+        });
+        let mut after = doc.clone();
+        completion.apply(&mut after);
+        Transaction::change(&after, changes)
     }
 }
 
@@ -1144,5 +1169,38 @@ mod tests {
         let transaction = generate_transaction_from_edits(&source, edits, OffsetEncoding::Utf16);
         assert!(transaction.apply(&mut source));
         assert_eq!(source, "XbcdYf");
+    }
+
+    #[test]
+    fn additional_edits_land_in_the_text_before_the_completion() {
+        use helix_core::Transaction;
+        use lsp::{Position, Range, TextEdit};
+
+        let edit = |start, end, text: &str| TextEdit {
+            range: Range::new(Position::new(0, start), Position::new(0, end)),
+            new_text: text.to_string(),
+        };
+        let before = Rope::from_str("foo.ba;");
+        // The item replaces `ba` with `bar()`.
+        let completion = Transaction::change(&before, [(4, 6, Some("bar()".into()))].into_iter());
+        let cases = [
+            (edit(0, 0, "x"), "xfoo.bar();", "an insert before it"),
+            (edit(0, 3, "baz"), "baz.bar();", "a replacement before it"),
+            (edit(4, 4, "x"), "foo.xbar();", "an insert at its start"),
+            (edit(6, 6, "x"), "foo.bar()x;", "an insert at its end"),
+            (edit(6, 7, ""), "foo.bar()", "a deletion after it"),
+        ];
+        for (edit, after, case) in cases {
+            let transaction = generate_transaction_from_additional_edits(
+                &before,
+                vec![edit],
+                OffsetEncoding::Utf8,
+                completion.changes(),
+            );
+            let mut text = before.clone();
+            completion.apply(&mut text);
+            assert!(transaction.apply(&mut text), "{case}");
+            assert_eq!(text, after, "{case}");
+        }
     }
 }

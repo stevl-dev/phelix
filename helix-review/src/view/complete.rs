@@ -7,10 +7,14 @@
 
 use std::path::PathBuf;
 
-use helix_lsp::{lsp, util::generate_transaction_from_edits, OffsetEncoding};
+use helix_lsp::util::{
+    generate_transaction_from_additional_edits, generate_transaction_from_edits,
+};
+use helix_lsp::{lsp, OffsetEncoding};
 
+use super::sync::{view_of, Forwarded};
 use super::ReviewState;
-use super::{edit_file, sync::view_of, Review, Row, Stream};
+use super::{edit_file, Review, Row, Stream};
 use helix_view::{Document, Editor, ViewId};
 
 /// An accepted item's other edits, for the file it was asked of.
@@ -119,9 +123,9 @@ fn ranges(edit: &mut lsp::CompletionTextEdit) -> Vec<&mut lsp::Range> {
     }
 }
 
-/// Makes the deferred edits in their file, after the sync forwarded the
-/// item, unless the forward was `refused`.
-pub(super) fn make_deferred(editor: &mut Editor, refused: bool) {
+/// Makes the deferred edits in their file, after the sync `forwarded` the
+/// item. `None` when the sync refused the edit.
+pub(super) fn make_deferred(editor: &mut Editor, forwarded: Option<&[Forwarded]>) {
     let Some(stream) = editor.features.review_mut().stream.as_mut() else {
         return;
     };
@@ -145,11 +149,11 @@ pub(super) fn make_deferred(editor: &mut Editor, refused: bool) {
         .find(|file| file.change.path() == path)
         .and_then(|file| file.seen);
     let stream_doc = stream.doc;
-    let Some(doc) = editor.document_by_path(&path).filter(|_| !refused) else {
+    let (Some(doc), Some(forwarded)) = (editor.document_by_path(&path), forwarded) else {
         return;
     };
-    // WHY: the edits are places in the text the server answered from, with
-    // the item in it. A buffer that moved since has other places.
+    // WHY: the edits are places in the text before the item, mapped past the
+    // item's change. A buffer that moved since has other places.
     if seen != Some((doc.id(), doc.version())) {
         let message = format!(
             "{} changed, so the completion's other edits weren't made",
@@ -159,7 +163,12 @@ pub(super) fn make_deferred(editor: &mut Editor, refused: bool) {
         return;
     }
     let file = doc.id();
-    let transaction = generate_transaction_from_edits(doc.text(), edits, encoding);
+    let transaction = match forwarded.iter().find(|forwarded| forwarded.doc == file) {
+        Some(item) => {
+            generate_transaction_from_additional_edits(&item.before, edits, encoding, &item.changes)
+        }
+        None => generate_transaction_from_edits(doc.text(), edits, encoding),
+    };
     let Some(view) = view_of(editor, stream_doc) else {
         return;
     };
